@@ -3,7 +3,7 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bulk Card Generator (4 Per Page)</title>
+  <title>Bulk Card Generator (n × m Grid)</title>
 
   <!-- Persian Font (Vazirmatn) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
@@ -109,7 +109,7 @@
 <body>
 
   <div class="sidebar">
-    <h2>Bulk Card Generator (4 / Page)</h2>
+    <h2>Bulk Card Generator (n × m)</h2>
 
     <!-- 1. Upload Images -->
     <div class="card">
@@ -168,9 +168,20 @@
       </label>
     </div>
 
-    <!-- 5. Page Layout (4 per page) -->
+    <!-- 5. Dynamic n x m Page Layout -->
     <div class="card">
-      <strong>5. Page Layout (2×2 Grid)</strong>
+      <strong>5. Page Layout (No Gap Between Cards)</strong>
+
+      <div class="row">
+        <label style="flex:1;">
+          Width (n cols)
+          <input type="number" id="gridCols" value="2" min="1" max="10" />
+        </label>
+        <label style="flex:1;">
+          Height (m rows)
+          <input type="number" id="gridRows" value="2" min="1" max="10" />
+        </label>
+      </div>
 
       <div class="row">
         <label style="flex:1;">
@@ -181,34 +192,35 @@
             <option value="letter">Letter (216×279 mm)</option>
           </select>
         </label>
+        <label style="flex:1;">
+          Orientation
+          <select id="pageOrientation">
+            <option value="portrait">Portrait</option>
+            <option value="landscape">Landscape</option>
+          </select>
+        </label>
       </div>
 
-      <div class="row">
-        <label style="flex:1;">
-          Margin (mm)
-          <input type="number" id="pageMargin" value="6" min="0" max="30" />
-        </label>
-        <label style="flex:1;">
-          Gap (mm)
-          <input type="number" id="cardGap" value="4" min="0" max="20" />
-        </label>
-      </div>
+      <label>
+        Min Outer Margin (mm)
+        <input type="number" id="pageMargin" value="6" min="0" max="40" />
+      </label>
 
       <label style="flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
         <input type="checkbox" id="cutLines" checked />
-        Draw subtle cut lines around cards
+        Draw subtle cut lines
       </label>
     </div>
 
     <!-- 6. Generate -->
-    <button id="generateBtn" disabled>Generate 4-per-Page PDF</button>
+    <button id="generateBtn" disabled>Generate PDF</button>
     <progress id="progressBar" value="0" max="100" style="display:none;"></progress>
     <div id="genStatus" class="status"></div>
   </div>
 
   <div class="preview-area">
     <div class="preview-nav">
-      <button id="modePageBtn" class="toggle-btn active">4-Card Page Preview</button>
+      <button id="modePageBtn" class="toggle-btn active">Page Grid Preview</button>
       <button id="modeSingleBtn" class="toggle-btn">Single Card Preview</button>
     </div>
 
@@ -232,8 +244,8 @@
       images: new Map(),
       rows: [],
       validRows: [],
-      previewIndex: 0,      // page index in 'page' mode, row index in 'single' mode
-      previewMode: 'page',  // 'page' | 'single'
+      previewIndex: 0,
+      previewMode: 'page',
       fontFamily: 'Vazirmatn'
     };
 
@@ -250,9 +262,11 @@
       labelY: document.getElementById('labelY'),
       labelSize: document.getElementById('labelSize'),
       textColor: document.getElementById('textColor'),
+      gridCols: document.getElementById('gridCols'),
+      gridRows: document.getElementById('gridRows'),
       pageSize: document.getElementById('pageSize'),
+      pageOrientation: document.getElementById('pageOrientation'),
       pageMargin: document.getElementById('pageMargin'),
-      cardGap: document.getElementById('cardGap'),
       cutLines: document.getElementById('cutLines'),
       generateBtn: document.getElementById('generateBtn'),
       progressBar: document.getElementById('progressBar'),
@@ -263,6 +277,19 @@
       modePageBtn: document.getElementById('modePageBtn'),
       modeSingleBtn: document.getElementById('modeSingleBtn'),
     };
+
+    function getGrid() {
+      const n = Math.max(1, parseInt(el.gridCols.value, 10) || 1);
+      const m = Math.max(1, parseInt(el.gridRows.value, 10) || 1);
+      return { n, m, perPage: n * m };
+    }
+
+    function getPageDims() {
+      const base = PAGE_DIMS[el.pageSize.value];
+      return el.pageOrientation.value === 'landscape'
+        ? { w: base.h, h: base.w }
+        : { w: base.w, h: base.h };
+    }
 
     function normalizeKey(str) {
       return String(str || '')
@@ -350,8 +377,11 @@
       el.prevBtn.disabled = !hasData;
       el.nextBtn.disabled = !hasData;
 
+      const { n, m, perPage } = getGrid();
+      el.generateBtn.textContent = `Generate ${n}×${m} PDF (${perPage} per page)`;
+
       if (state.rows.length > 0) {
-        const totalPages = Math.ceil(state.validRows.length / 4);
+        const totalPages = Math.ceil(state.validRows.length / perPage);
         if (state.images.size === 0) {
           el.excelStatus.className = 'status ok';
           el.excelStatus.textContent = `Loaded ${state.rows.length} row(s). Waiting for images...`;
@@ -403,30 +433,35 @@
       ctx.fillText(text, x, y);
     }
 
-    // Calculate exact position & size (in mm) for slot 0..3 on a 2x2 page
+    // Packs n x m cards edge-to-edge (zero gap) and centers the block so all whitespace is on the outlines
     function getSlotRect(slotIndex, imgW, imgH) {
-      const page = PAGE_DIMS[el.pageSize.value];
+      const { n, m } = getGrid();
+      const page = getPageDims();
       const margin = Math.max(0, parseFloat(el.pageMargin.value) || 0);
-      const gap = Math.max(0, parseFloat(el.cardGap.value) || 0);
 
-      const cellW = (page.w - 2 * margin - gap) / 2;
-      const cellH = (page.h - 2 * margin - gap) / 2;
+      const availW = Math.max(10, page.w - 2 * margin);
+      const availH = Math.max(10, page.h - 2 * margin);
 
-      const col = slotIndex % 2;
-      const row = Math.floor(slotIndex / 2);
+      // Fit the entire n x m block inside available area while preserving card aspect ratio
+      const scale = Math.min(availW / (n * imgW), availH / (m * imgH));
+      const cardW = imgW * scale;
+      const cardH = imgH * scale;
 
-      const cellX = margin + col * (cellW + gap);
-      const cellY = margin + row * (cellH + gap);
+      const blockW = cardW * n;
+      const blockH = cardH * m;
 
-      const scale = Math.min(cellW / imgW, cellH / imgH);
-      const drawW = imgW * scale;
-      const drawH = imgH * scale;
+      // Center the tight block on the page (all extra whitespace goes to the outlines)
+      const startX = (page.w - blockW) / 2;
+      const startY = (page.h - blockH) / 2;
+
+      const col = slotIndex % n;
+      const row = Math.floor(slotIndex / n);
 
       return {
-        x: cellX + (cellW - drawW) / 2,
-        y: cellY + (cellH - drawH) / 2,
-        w: drawW,
-        h: drawH
+        x: startX + col * cardW,
+        y: startY + row * cardH,
+        w: cardW,
+        h: cardH
       };
     }
 
@@ -440,11 +475,12 @@
         drawCard(el.canvas, img, row);
         el.previewCounter.textContent = `Card ${state.previewIndex + 1} / ${state.validRows.length} (${row.name})`;
       } else {
-        const totalPages = Math.ceil(state.validRows.length / 4);
+        const { perPage } = getGrid();
+        const totalPages = Math.ceil(state.validRows.length / perPage);
         state.previewIndex = Math.min(state.previewIndex, totalPages - 1);
 
-        const page = PAGE_DIMS[el.pageSize.value];
-        const pxPerMm = 4; // crisp preview resolution
+        const page = getPageDims();
+        const pxPerMm = 4;
         el.canvas.width = Math.round(page.w * pxPerMm);
         el.canvas.height = Math.round(page.h * pxPerMm);
 
@@ -453,8 +489,8 @@
         ctx.fillRect(0, 0, el.canvas.width, el.canvas.height);
 
         const offscreen = document.createElement('canvas');
-        const start = state.previewIndex * 4;
-        const pageRows = state.validRows.slice(start, start + 4);
+        const start = state.previewIndex * perPage;
+        const pageRows = state.validRows.slice(start, start + perPage);
 
         pageRows.forEach((row, idx) => {
           const img = state.images.get(normalizeKey(row.department));
@@ -484,7 +520,6 @@
       }
     }
 
-    // Mode toggle
     el.modePageBtn.addEventListener('click', () => {
       state.previewMode = 'page';
       state.previewIndex = 0;
@@ -501,46 +536,52 @@
       renderPreview();
     });
 
-    // Live updates on any control change
-    ['nameY', 'nameSize', 'labelY', 'labelSize', 'textColor', 'pageSize', 'pageMargin', 'cardGap', 'cutLines'].forEach(id => {
+    [
+      'nameY', 'nameSize', 'labelY', 'labelSize', 'textColor',
+      'gridCols', 'gridRows', 'pageSize', 'pageOrientation', 'pageMargin', 'cutLines'
+    ].forEach(id => {
       el[id].addEventListener('input', () => {
         if (document.getElementById(id + 'Val')) {
           document.getElementById(id + 'Val').textContent = el[id].value + '%';
         }
+        checkReady();
         renderPreview();
       });
     });
 
     el.prevBtn.addEventListener('click', () => {
+      const { perPage } = getGrid();
       const total = state.previewMode === 'page'
-        ? Math.ceil(state.validRows.length / 4)
+        ? Math.ceil(state.validRows.length / perPage)
         : state.validRows.length;
       state.previewIndex = (state.previewIndex - 1 + total) % total;
       renderPreview();
     });
 
     el.nextBtn.addEventListener('click', () => {
+      const { perPage } = getGrid();
       const total = state.previewMode === 'page'
-        ? Math.ceil(state.validRows.length / 4)
+        ? Math.ceil(state.validRows.length / perPage)
         : state.validRows.length;
       state.previewIndex = (state.previewIndex + 1) % total;
       renderPreview();
     });
 
-    // Export all pages as a single PDF (4 cards per page)
     el.generateBtn.addEventListener('click', async () => {
       await document.fonts.ready;
 
+      const { n, m, perPage } = getGrid();
+      const orientation = el.pageOrientation.value;
       const { jsPDF } = window.jspdf;
       const pdf = new jsPDF({
-        orientation: 'portrait',
+        orientation,
         unit: 'mm',
         format: el.pageSize.value,
         compress: true
       });
 
       const offscreen = document.createElement('canvas');
-      const totalPages = Math.ceil(state.validRows.length / 4);
+      const totalPages = Math.ceil(state.validRows.length / perPage);
 
       el.generateBtn.disabled = true;
       el.progressBar.style.display = 'block';
@@ -548,9 +589,9 @@
       el.progressBar.value = 0;
 
       for (let p = 0; p < totalPages; p++) {
-        if (p > 0) pdf.addPage(el.pageSize.value, 'portrait');
+        if (p > 0) pdf.addPage(el.pageSize.value, orientation);
 
-        const pageRows = state.validRows.slice(p * 4, p * 4 + 4);
+        const pageRows = state.validRows.slice(p * perPage, (p + 1) * perPage);
 
         for (let idx = 0; idx < pageRows.length; idx++) {
           const row = pageRows[idx];
@@ -570,17 +611,16 @@
             pdf.setLineDashPattern([], 0);
           }
 
-          const doneCount = p * 4 + idx + 1;
+          const doneCount = p * perPage + idx + 1;
           el.progressBar.value = doneCount;
           el.genStatus.textContent = `Rendering card ${doneCount} / ${state.validRows.length} (Page ${p + 1}/${totalPages})...`;
 
-          // Yield to browser so progress bar updates smoothly
           await new Promise(r => setTimeout(r, 0));
         }
       }
 
       el.genStatus.textContent = 'Saving PDF...';
-      pdf.save('cards_4_per_page.pdf');
+      pdf.save(`cards_${n}x${m}_per_page.pdf`);
 
       const skipped = state.rows.length - state.validRows.length;
       el.genStatus.className = skipped ? 'status warn' : 'status ok';
