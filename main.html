@@ -3,16 +3,16 @@
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>Bulk Card Generator</title>
+  <title>Bulk Card Generator (4 Per Page)</title>
 
   <!-- Persian Font (Vazirmatn) -->
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Vazirmatn:wght@500;700;800&display=swap" rel="stylesheet">
 
-  <!-- SheetJS (Excel parser) & JSZip (Bulk ZIP export) -->
+  <!-- SheetJS (Excel parser) & jsPDF (Multi-page PDF export) -->
   <script src="https://cdn.jsdelivr.net/npm/xlsx@0.18.5/dist/xlsx.full.min.js"></script>
-  <script src="https://cdn.jsdelivr.net/npm/jszip@3.10.1/dist/jszip.min.js"></script>
+  <script src="https://cdn.jsdelivr.net/npm/jspdf@2.5.1/dist/jspdf.umd.min.js"></script>
 
   <style>
     * { box-sizing: border-box; }
@@ -22,7 +22,7 @@
       background: #0f172a;
       color: #e2e8f0;
       display: grid;
-      grid-template-columns: 380px 1fr;
+      grid-template-columns: 390px 1fr;
       min-height: 100vh;
     }
     .sidebar {
@@ -32,23 +32,23 @@
       overflow-y: auto;
       display: flex;
       flex-direction: column;
-      gap: 16px;
+      gap: 14px;
     }
-    h2 { margin: 0 0 4px; font-size: 18px; color: #f8fafc; }
+    h2 { margin: 0 0 2px; font-size: 18px; color: #f8fafc; }
     .card {
       background: #0f172a;
       border: 1px solid #334155;
       border-radius: 10px;
-      padding: 14px;
+      padding: 13px;
       display: flex;
       flex-direction: column;
-      gap: 10px;
+      gap: 9px;
     }
-    label { font-size: 13px; color: #cbd5e1; display: flex; flex-direction: column; gap: 5px; }
+    label { font-size: 13px; color: #cbd5e1; display: flex; flex-direction: column; gap: 4px; }
     .row { display: flex; justify-content: space-between; align-items: center; gap: 8px; }
     input[type="file"], select, input[type="number"] {
       width: 100%;
-      padding: 8px;
+      padding: 7px 8px;
       border-radius: 6px;
       border: 1px solid #475569;
       background: #1e293b;
@@ -57,7 +57,7 @@
     }
     input[type="range"] { width: 100%; accent-color: #38bdf8; }
     input[type="color"] {
-      width: 44px; height: 30px; border: none; background: transparent; cursor: pointer;
+      width: 42px; height: 28px; border: none; background: transparent; cursor: pointer;
     }
     button {
       padding: 12px 16px;
@@ -72,24 +72,30 @@
     }
     button:hover:not(:disabled) { background: #38bdf8; }
     button:disabled { opacity: 0.45; cursor: not-allowed; }
+    .toggle-btn {
+      background: #334155;
+      color: #e2e8f0;
+      padding: 7px 14px;
+      font-size: 13px;
+    }
+    .toggle-btn.active { background: #0ea5e9; color: #082f49; }
     .status { font-size: 12px; color: #94a3b8; line-height: 1.5; }
     .status.ok { color: #4ade80; }
     .status.warn { color: #fbbf24; }
-    .status.err { color: #f87171; }
     .preview-area {
       display: flex;
       flex-direction: column;
       align-items: center;
       justify-content: center;
-      padding: 24px;
-      gap: 14px;
+      padding: 20px;
+      gap: 12px;
     }
     canvas {
-      max-height: 82vh;
+      max-height: 80vh;
       max-width: 100%;
-      border-radius: 10px;
+      border-radius: 6px;
       box-shadow: 0 20px 50px rgba(0, 0, 0, 0.5);
-      background: #020617;
+      background: #ffffff;
     }
     .preview-nav {
       display: flex;
@@ -103,12 +109,12 @@
 <body>
 
   <div class="sidebar">
-    <h2>Bulk Card Generator</h2>
+    <h2>Bulk Card Generator (4 / Page)</h2>
 
     <!-- 1. Upload Images -->
     <div class="card">
       <label>
-        <strong>1. Select Department Images (all 14 .jpg/.png)</strong>
+        <strong>1. Select Department Images (all 14)</strong>
         <input type="file" id="imagesInput" accept="image/*" multiple />
       </label>
       <div id="imgStatus" class="status">No images loaded yet.</div>
@@ -132,9 +138,9 @@
       <div id="fontStatus" class="status">Using default: Vazirmatn Bold</div>
     </div>
 
-    <!-- 4. Position & Style Tuning -->
+    <!-- 4. Text Alignment -->
     <div class="card">
-      <strong>4. Fine-Tune Alignment & Style</strong>
+      <strong>4. Text Alignment & Style</strong>
 
       <label>
         <span class="row"><span>Name Y Position (%)</span><span id="nameYVal">62.2%</span></span>
@@ -156,29 +162,58 @@
         <input type="range" id="labelSize" min="1.5" max="8" step="0.1" value="3.4" />
       </label>
 
+      <label style="flex-direction: row; align-items: center; justify-content: space-between;">
+        <span>Text Color:</span>
+        <input type="color" id="textColor" value="#0f172a" />
+      </label>
+    </div>
+
+    <!-- 5. Page Layout (4 per page) -->
+    <div class="card">
+      <strong>5. Page Layout (2×2 Grid)</strong>
+
       <div class="row">
-        <label style="flex-direction: row; align-items: center;">
-          Text Color:
-          <input type="color" id="textColor" value="#0f172a" />
-        </label>
-        <label style="flex-direction: row; align-items: center;">
-          Format:
-          <select id="exportFormat" style="width: auto;">
-            <option value="image/jpeg">JPG</option>
-            <option value="image/png">PNG</option>
+        <label style="flex:1;">
+          Page Size
+          <select id="pageSize">
+            <option value="a4">A4 (210×297 mm)</option>
+            <option value="a3">A3 (297×420 mm)</option>
+            <option value="letter">Letter (216×279 mm)</option>
           </select>
         </label>
       </div>
+
+      <div class="row">
+        <label style="flex:1;">
+          Margin (mm)
+          <input type="number" id="pageMargin" value="6" min="0" max="30" />
+        </label>
+        <label style="flex:1;">
+          Gap (mm)
+          <input type="number" id="cardGap" value="4" min="0" max="20" />
+        </label>
+      </div>
+
+      <label style="flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
+        <input type="checkbox" id="cutLines" checked />
+        Draw subtle cut lines around cards
+      </label>
     </div>
 
-    <!-- 5. Generate -->
-    <button id="generateBtn" disabled>Generate All & Download ZIP</button>
+    <!-- 6. Generate -->
+    <button id="generateBtn" disabled>Generate 4-per-Page PDF</button>
     <progress id="progressBar" value="0" max="100" style="display:none;"></progress>
     <div id="genStatus" class="status"></div>
   </div>
 
   <div class="preview-area">
-    <canvas id="previewCanvas" width="853" height="1280"></canvas>
+    <div class="preview-nav">
+      <button id="modePageBtn" class="toggle-btn active">4-Card Page Preview</button>
+      <button id="modeSingleBtn" class="toggle-btn">Single Card Preview</button>
+    </div>
+
+    <canvas id="previewCanvas" width="794" height="1123"></canvas>
+
     <div class="preview-nav">
       <button id="prevBtn" disabled>◀ Prev</button>
       <span id="previewCounter" class="status">No preview</span>
@@ -187,10 +222,18 @@
   </div>
 
   <script>
+    const PAGE_DIMS = {
+      a4: { w: 210, h: 297 },
+      a3: { w: 297, h: 420 },
+      letter: { w: 215.9, h: 279.4 }
+    };
+
     const state = {
-      images: new Map(), // normalized department name -> HTMLImageElement
-      rows: [],          // [{ name, department, label }]
-      previewIndex: 0,
+      images: new Map(),
+      rows: [],
+      validRows: [],
+      previewIndex: 0,      // page index in 'page' mode, row index in 'single' mode
+      previewMode: 'page',  // 'page' | 'single'
       fontFamily: 'Vazirmatn'
     };
 
@@ -207,33 +250,35 @@
       labelY: document.getElementById('labelY'),
       labelSize: document.getElementById('labelSize'),
       textColor: document.getElementById('textColor'),
-      exportFormat: document.getElementById('exportFormat'),
+      pageSize: document.getElementById('pageSize'),
+      pageMargin: document.getElementById('pageMargin'),
+      cardGap: document.getElementById('cardGap'),
+      cutLines: document.getElementById('cutLines'),
       generateBtn: document.getElementById('generateBtn'),
       progressBar: document.getElementById('progressBar'),
       canvas: document.getElementById('previewCanvas'),
       prevBtn: document.getElementById('prevBtn'),
       nextBtn: document.getElementById('nextBtn'),
       previewCounter: document.getElementById('previewCounter'),
+      modePageBtn: document.getElementById('modePageBtn'),
+      modeSingleBtn: document.getElementById('modeSingleBtn'),
     };
 
-    // Normalize Persian/Arabic characters & filenames so Excel matches file names reliably
     function normalizeKey(str) {
       return String(str || '')
-        .replace(/\.[^/.]+$/, '')       // strip file extension
+        .replace(/\.[^/.]+$/, '')
         .normalize('NFC')
-        .replace(/ي/g, 'ی')             // Arabic Yeh -> Persian Yeh
-        .replace(/ك/g, 'ک')             // Arabic Kaf -> Persian Kaf
-        .replace(/\u200c/g, ' ')        // ZWNJ -> space for safer matching
-        .replace(/\s+/g, ' ')           // collapse multiple spaces
+        .replace(/ي/g, 'ی')
+        .replace(/ك/g, 'ک')
+        .replace(/\u200c/g, ' ')
+        .replace(/\s+/g, ' ')
         .trim()
         .toLowerCase();
     }
 
-    // Load uploaded background images
     el.imagesInput.addEventListener('change', async (e) => {
       state.images.clear();
-      const files = Array.from(e.target.files);
-      for (const file of files) {
+      for (const file of Array.from(e.target.files)) {
         const img = await loadImage(file);
         state.images.set(normalizeKey(file.name), img);
       }
@@ -253,7 +298,6 @@
       });
     }
 
-    // Load Excel file
     el.excelInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -264,7 +308,6 @@
       const rawRows = XLSX.utils.sheet_to_json(firstSheet, { defval: '' });
 
       state.rows = rawRows.map((r) => {
-        // Case-insensitive header lookup
         const map = {};
         for (const [k, v] of Object.entries(r)) {
           map[k.trim().toLowerCase()] = String(v).trim();
@@ -281,7 +324,6 @@
       renderPreview();
     });
 
-    // Optional custom font loader
     el.fontInput.addEventListener('change', async (e) => {
       const file = e.target.files[0];
       if (!file) return;
@@ -296,33 +338,33 @@
     });
 
     function checkReady() {
-      const hasData = state.images.size > 0 && state.rows.length > 0;
+      const missingDepts = new Set();
+      state.validRows = state.rows.filter(r => {
+        const ok = state.images.has(normalizeKey(r.department));
+        if (!ok) missingDepts.add(r.department || '(empty)');
+        return ok;
+      });
+
+      const hasData = state.validRows.length > 0;
       el.generateBtn.disabled = !hasData;
       el.prevBtn.disabled = !hasData;
       el.nextBtn.disabled = !hasData;
 
       if (state.rows.length > 0) {
-        const missingDepts = new Set();
-        state.rows.forEach(r => {
-          if (!state.images.has(normalizeKey(r.department))) {
-            missingDepts.add(r.department || '(empty)');
-          }
-        });
-
+        const totalPages = Math.ceil(state.validRows.length / 4);
         if (state.images.size === 0) {
           el.excelStatus.className = 'status ok';
           el.excelStatus.textContent = `Loaded ${state.rows.length} row(s). Waiting for images...`;
         } else if (missingDepts.size > 0) {
           el.excelStatus.className = 'status warn';
-          el.excelStatus.textContent = `Loaded ${state.rows.length} row(s). Missing images for: ${[...missingDepts].join(', ')}`;
+          el.excelStatus.textContent = `Matched ${state.validRows.length}/${state.rows.length} (${totalPages} pages). Missing: ${[...missingDepts].join(', ')}`;
         } else {
           el.excelStatus.className = 'status ok';
-          el.excelStatus.textContent = `Loaded ${state.rows.length} row(s). All departments matched!`;
+          el.excelStatus.textContent = `All ${state.rows.length} row(s) matched → ${totalPages} page(s).`;
         }
       }
     }
 
-    // Draw a single card onto a canvas
     function drawCard(canvas, img, row) {
       const w = img.naturalWidth;
       const h = img.naturalHeight;
@@ -337,35 +379,23 @@
       ctx.textBaseline = 'middle';
       ctx.direction = 'rtl';
 
-      // Draw Name (top white pill — safe width ~65% of image)
       drawFittedText(
-        ctx,
-        row.name,
-        w / 2,
+        ctx, row.name, w / 2,
         (parseFloat(el.nameY.value) / 100) * h,
-        w * 0.65,
-        (parseFloat(el.nameSize.value) / 100) * w,
-        '800'
+        w * 0.65, (parseFloat(el.nameSize.value) / 100) * w, '800'
       );
 
-      // Draw Label (bottom white pill — safe width ~40% of image)
       drawFittedText(
-        ctx,
-        row.label,
-        w / 2,
+        ctx, row.label, w / 2,
         (parseFloat(el.labelY.value) / 100) * h,
-        w * 0.40,
-        (parseFloat(el.labelSize.value) / 100) * w,
-        '700'
+        w * 0.40, (parseFloat(el.labelSize.value) / 100) * w, '700'
       );
     }
 
-    // Automatically shrinks font size if text is wider than the white pill box
     function drawFittedText(ctx, text, x, y, maxWidth, initialSize, weight) {
       if (!text) return;
       let fontSize = initialSize;
       ctx.font = `${weight} ${fontSize}px "${state.fontFamily}", sans-serif`;
-
       while (ctx.measureText(text).width > maxWidth && fontSize > 10) {
         fontSize -= 1;
         ctx.font = `${weight} ${fontSize}px "${state.fontFamily}", sans-serif`;
@@ -373,29 +403,106 @@
       ctx.fillText(text, x, y);
     }
 
+    // Calculate exact position & size (in mm) for slot 0..3 on a 2x2 page
+    function getSlotRect(slotIndex, imgW, imgH) {
+      const page = PAGE_DIMS[el.pageSize.value];
+      const margin = Math.max(0, parseFloat(el.pageMargin.value) || 0);
+      const gap = Math.max(0, parseFloat(el.cardGap.value) || 0);
+
+      const cellW = (page.w - 2 * margin - gap) / 2;
+      const cellH = (page.h - 2 * margin - gap) / 2;
+
+      const col = slotIndex % 2;
+      const row = Math.floor(slotIndex / 2);
+
+      const cellX = margin + col * (cellW + gap);
+      const cellY = margin + row * (cellH + gap);
+
+      const scale = Math.min(cellW / imgW, cellH / imgH);
+      const drawW = imgW * scale;
+      const drawH = imgH * scale;
+
+      return {
+        x: cellX + (cellW - drawW) / 2,
+        y: cellY + (cellH - drawH) / 2,
+        w: drawW,
+        h: drawH
+      };
+    }
+
     function renderPreview() {
-      if (state.rows.length === 0 || state.images.size === 0) return;
+      if (state.validRows.length === 0) return;
 
-      const row = state.rows[state.previewIndex];
-      const img = state.images.get(normalizeKey(row.department));
-
-      el.previewCounter.textContent = `Row ${state.previewIndex + 1} / ${state.rows.length} (${row.department})`;
-
-      if (img) {
+      if (state.previewMode === 'single') {
+        state.previewIndex = Math.min(state.previewIndex, state.validRows.length - 1);
+        const row = state.validRows[state.previewIndex];
+        const img = state.images.get(normalizeKey(row.department));
         drawCard(el.canvas, img, row);
+        el.previewCounter.textContent = `Card ${state.previewIndex + 1} / ${state.validRows.length} (${row.name})`;
       } else {
+        const totalPages = Math.ceil(state.validRows.length / 4);
+        state.previewIndex = Math.min(state.previewIndex, totalPages - 1);
+
+        const page = PAGE_DIMS[el.pageSize.value];
+        const pxPerMm = 4; // crisp preview resolution
+        el.canvas.width = Math.round(page.w * pxPerMm);
+        el.canvas.height = Math.round(page.h * pxPerMm);
+
         const ctx = el.canvas.getContext('2d');
-        ctx.fillStyle = '#1e293b';
+        ctx.fillStyle = '#ffffff';
         ctx.fillRect(0, 0, el.canvas.width, el.canvas.height);
-        ctx.fillStyle = '#f87171';
-        ctx.font = 'bold 28px sans-serif';
-        ctx.textAlign = 'center';
-        ctx.fillText(`Image not found for: ${row.department}`, el.canvas.width / 2, el.canvas.height / 2);
+
+        const offscreen = document.createElement('canvas');
+        const start = state.previewIndex * 4;
+        const pageRows = state.validRows.slice(start, start + 4);
+
+        pageRows.forEach((row, idx) => {
+          const img = state.images.get(normalizeKey(row.department));
+          drawCard(offscreen, img, row);
+
+          const rect = getSlotRect(idx, img.naturalWidth, img.naturalHeight);
+          ctx.drawImage(
+            offscreen,
+            rect.x * pxPerMm, rect.y * pxPerMm,
+            rect.w * pxPerMm, rect.h * pxPerMm
+          );
+
+          if (el.cutLines.checked) {
+            ctx.save();
+            ctx.strokeStyle = '#94a3b8';
+            ctx.lineWidth = 1;
+            ctx.setLineDash([6, 6]);
+            ctx.strokeRect(
+              rect.x * pxPerMm, rect.y * pxPerMm,
+              rect.w * pxPerMm, rect.h * pxPerMm
+            );
+            ctx.restore();
+          }
+        });
+
+        el.previewCounter.textContent = `Page ${state.previewIndex + 1} / ${totalPages} (Cards ${start + 1}–${start + pageRows.length})`;
       }
     }
 
-    // Bind sliders & controls to live preview
-    ['nameY', 'nameSize', 'labelY', 'labelSize', 'textColor'].forEach(id => {
+    // Mode toggle
+    el.modePageBtn.addEventListener('click', () => {
+      state.previewMode = 'page';
+      state.previewIndex = 0;
+      el.modePageBtn.classList.add('active');
+      el.modeSingleBtn.classList.remove('active');
+      renderPreview();
+    });
+
+    el.modeSingleBtn.addEventListener('click', () => {
+      state.previewMode = 'single';
+      state.previewIndex = 0;
+      el.modeSingleBtn.classList.add('active');
+      el.modePageBtn.classList.remove('active');
+      renderPreview();
+    });
+
+    // Live updates on any control change
+    ['nameY', 'nameSize', 'labelY', 'labelSize', 'textColor', 'pageSize', 'pageMargin', 'cardGap', 'cutLines'].forEach(id => {
       el[id].addEventListener('input', () => {
         if (document.getElementById(id + 'Val')) {
           document.getElementById(id + 'Val').textContent = el[id].value + '%';
@@ -405,63 +512,80 @@
     });
 
     el.prevBtn.addEventListener('click', () => {
-      state.previewIndex = (state.previewIndex - 1 + state.rows.length) % state.rows.length;
+      const total = state.previewMode === 'page'
+        ? Math.ceil(state.validRows.length / 4)
+        : state.validRows.length;
+      state.previewIndex = (state.previewIndex - 1 + total) % total;
       renderPreview();
     });
 
     el.nextBtn.addEventListener('click', () => {
-      state.previewIndex = (state.previewIndex + 1) % state.rows.length;
+      const total = state.previewMode === 'page'
+        ? Math.ceil(state.validRows.length / 4)
+        : state.validRows.length;
+      state.previewIndex = (state.previewIndex + 1) % total;
       renderPreview();
     });
 
-    // Bulk generate all cards into a ZIP file
+    // Export all pages as a single PDF (4 cards per page)
     el.generateBtn.addEventListener('click', async () => {
       await document.fonts.ready;
 
-      const zip = new JSZip();
+      const { jsPDF } = window.jspdf;
+      const pdf = new jsPDF({
+        orientation: 'portrait',
+        unit: 'mm',
+        format: el.pageSize.value,
+        compress: true
+      });
+
       const offscreen = document.createElement('canvas');
-      const mime = el.exportFormat.value;
-      const ext = mime === 'image/png' ? 'png' : 'jpg';
+      const totalPages = Math.ceil(state.validRows.length / 4);
 
       el.generateBtn.disabled = true;
       el.progressBar.style.display = 'block';
-      el.progressBar.max = state.rows.length;
+      el.progressBar.max = state.validRows.length;
       el.progressBar.value = 0;
 
-      let generated = 0;
-      let skipped = 0;
+      for (let p = 0; p < totalPages; p++) {
+        if (p > 0) pdf.addPage(el.pageSize.value, 'portrait');
 
-      for (let i = 0; i < state.rows.length; i++) {
-        const row = state.rows[i];
-        const img = state.images.get(normalizeKey(row.department));
+        const pageRows = state.validRows.slice(p * 4, p * 4 + 4);
 
-        if (!img) {
-          skipped++;
-          continue;
+        for (let idx = 0; idx < pageRows.length; idx++) {
+          const row = pageRows[idx];
+          const img = state.images.get(normalizeKey(row.department));
+
+          drawCard(offscreen, img, row);
+          const imgData = offscreen.toDataURL('image/jpeg', 0.92);
+          const rect = getSlotRect(idx, img.naturalWidth, img.naturalHeight);
+
+          pdf.addImage(imgData, 'JPEG', rect.x, rect.y, rect.w, rect.h);
+
+          if (el.cutLines.checked) {
+            pdf.setDrawColor(160, 160, 160);
+            pdf.setLineWidth(0.2);
+            pdf.setLineDashPattern([2, 2], 0);
+            pdf.rect(rect.x, rect.y, rect.w, rect.h);
+            pdf.setLineDashPattern([], 0);
+          }
+
+          const doneCount = p * 4 + idx + 1;
+          el.progressBar.value = doneCount;
+          el.genStatus.textContent = `Rendering card ${doneCount} / ${state.validRows.length} (Page ${p + 1}/${totalPages})...`;
+
+          // Yield to browser so progress bar updates smoothly
+          await new Promise(r => setTimeout(r, 0));
         }
-
-        drawCard(offscreen, img, row);
-
-        const blob = await new Promise(res => offscreen.toBlob(res, mime, 0.95));
-        const safeName = `${String(i + 1).padStart(3, '0')}_${row.department}_${row.name}`
-          .replace(/[\\/:*?"<>|]/g, '_');
-
-        zip.file(`${safeName}.${ext}`, blob);
-        generated++;
-        el.progressBar.value = i + 1;
-        el.genStatus.textContent = `Rendering ${i + 1} / ${state.rows.length}...`;
       }
 
-      el.genStatus.textContent = 'Compressing ZIP...';
-      const zipBlob = await zip.generateAsync({ type: 'blob' });
+      el.genStatus.textContent = 'Saving PDF...';
+      pdf.save('cards_4_per_page.pdf');
 
-      const a = document.createElement('a');
-      a.href = URL.createObjectURL(zipBlob);
-      a.download = 'generated_cards.zip';
-      a.click();
-
+      const skipped = state.rows.length - state.validRows.length;
       el.genStatus.className = skipped ? 'status warn' : 'status ok';
-      el.genStatus.textContent = `Done! Generated ${generated} card(s)` + (skipped ? `, skipped ${skipped} (missing image).` : '.');
+      el.genStatus.textContent = `Done! Exported ${totalPages} page(s) (${state.validRows.length} cards)` +
+        (skipped ? `, skipped ${skipped} missing image(s).` : '.');
       el.generateBtn.disabled = false;
     });
   </script>
