@@ -82,6 +82,7 @@
     .status { font-size: 12px; color: #94a3b8; line-height: 1.5; }
     .status.ok { color: #4ade80; }
     .status.warn { color: #fbbf24; }
+    .status.err { color: #f87171; }
     .preview-area {
       display: flex;
       flex-direction: column;
@@ -185,11 +186,22 @@
 
       <div class="row">
         <label style="flex:1;">
+          Card Width (cm)
+          <input type="number" id="cardWidthCm" placeholder="Auto" min="0" max="50" step="0.1" />
+        </label>
+        <label style="flex:1;">
+          Min Margin (mm)
+          <input type="number" id="pageMargin" value="6" min="0" max="40" />
+        </label>
+      </div>
+
+      <div class="row">
+        <label style="flex:1;">
           Page Size
           <select id="pageSize">
-            <option value="a4">A4 (210×297 mm)</option>
-            <option value="a3">A3 (297×420 mm)</option>
-            <option value="letter">Letter (216×279 mm)</option>
+            <option value="a4">A4 (21.0×29.7 cm)</option>
+            <option value="a3">A3 (29.7×42.0 cm)</option>
+            <option value="letter">Letter (21.6×27.9 cm)</option>
           </select>
         </label>
         <label style="flex:1;">
@@ -201,15 +213,12 @@
         </label>
       </div>
 
-      <label>
-        Min Outer Margin (mm)
-        <input type="number" id="pageMargin" value="6" min="0" max="40" />
-      </label>
-
       <label style="flex-direction: row; align-items: center; gap: 8px; cursor: pointer;">
         <input type="checkbox" id="cutLines" checked />
         Draw subtle cut lines
       </label>
+
+      <div id="sizeInfo" class="status">Leave Card Width empty to auto-fit to page.</div>
     </div>
 
     <!-- 6. Generate -->
@@ -256,6 +265,7 @@
       imgStatus: document.getElementById('imgStatus'),
       excelStatus: document.getElementById('excelStatus'),
       fontStatus: document.getElementById('fontStatus'),
+      sizeInfo: document.getElementById('sizeInfo'),
       genStatus: document.getElementById('genStatus'),
       nameY: document.getElementById('nameY'),
       nameSize: document.getElementById('nameSize'),
@@ -264,6 +274,7 @@
       textColor: document.getElementById('textColor'),
       gridCols: document.getElementById('gridCols'),
       gridRows: document.getElementById('gridRows'),
+      cardWidthCm: document.getElementById('cardWidthCm'),
       pageSize: document.getElementById('pageSize'),
       pageOrientation: document.getElementById('pageOrientation'),
       pageMargin: document.getElementById('pageMargin'),
@@ -433,24 +444,29 @@
       ctx.fillText(text, x, y);
     }
 
-    // Packs n x m cards edge-to-edge (zero gap) and centers the block so all whitespace is on the outlines
+    // Calculates exact mm coordinates for slotIndex; supports custom width in cm or auto-fit
     function getSlotRect(slotIndex, imgW, imgH) {
       const { n, m } = getGrid();
       const page = getPageDims();
       const margin = Math.max(0, parseFloat(el.pageMargin.value) || 0);
+      const customCm = parseFloat(el.cardWidthCm.value);
 
-      const availW = Math.max(10, page.w - 2 * margin);
-      const availH = Math.max(10, page.h - 2 * margin);
-
-      // Fit the entire n x m block inside available area while preserving card aspect ratio
-      const scale = Math.min(availW / (n * imgW), availH / (m * imgH));
-      const cardW = imgW * scale;
-      const cardH = imgH * scale;
+      let cardW, cardH;
+      if (customCm > 0) {
+        cardW = customCm * 10; // cm -> mm
+        cardH = cardW * (imgH / imgW);
+      } else {
+        const availW = Math.max(10, page.w - 2 * margin);
+        const availH = Math.max(10, page.h - 2 * margin);
+        const scale = Math.min(availW / (n * imgW), availH / (m * imgH));
+        cardW = imgW * scale;
+        cardH = imgH * scale;
+      }
 
       const blockW = cardW * n;
       const blockH = cardH * m;
 
-      // Center the tight block on the page (all extra whitespace goes to the outlines)
+      // Center the tight block on the page so all whitespace sits on the outlines
       const startX = (page.w - blockW) / 2;
       const startY = (page.h - blockH) / 2;
 
@@ -461,12 +477,31 @@
         x: startX + col * cardW,
         y: startY + row * cardH,
         w: cardW,
-        h: cardH
+        h: cardH,
+        blockW,
+        blockH,
+        overflows: blockW > page.w + 0.01 || blockH > page.h + 0.01
       };
     }
 
     function renderPreview() {
       if (state.validRows.length === 0) return;
+
+      // Update physical size readout using the first valid image's aspect ratio
+      const firstImg = state.images.get(normalizeKey(state.validRows[0].department));
+      const sampleRect = getSlotRect(0, firstImg.naturalWidth, firstImg.naturalHeight);
+      const cardWcm = (sampleRect.w / 10).toFixed(2);
+      const cardHcm = (sampleRect.h / 10).toFixed(2);
+      const blockWcm = (sampleRect.blockW / 10).toFixed(1);
+      const blockHcm = (sampleRect.blockH / 10).toFixed(1);
+
+      if (sampleRect.overflows) {
+        el.sizeInfo.className = 'status err';
+        el.sizeInfo.textContent = `⚠ Overflows page! Card: ${cardWcm}×${cardHcm} cm | Grid: ${blockWcm}×${blockHcm} cm`;
+      } else {
+        el.sizeInfo.className = 'status ok';
+        el.sizeInfo.textContent = `Card: ${cardWcm}×${cardHcm} cm | Grid: ${blockWcm}×${blockHcm} cm`;
+      }
 
       if (state.previewMode === 'single') {
         state.previewIndex = Math.min(state.previewIndex, state.validRows.length - 1);
@@ -538,7 +573,7 @@
 
     [
       'nameY', 'nameSize', 'labelY', 'labelSize', 'textColor',
-      'gridCols', 'gridRows', 'pageSize', 'pageOrientation', 'pageMargin', 'cutLines'
+      'gridCols', 'gridRows', 'cardWidthCm', 'pageSize', 'pageOrientation', 'pageMargin', 'cutLines'
     ].forEach(id => {
       el[id].addEventListener('input', () => {
         if (document.getElementById(id + 'Val')) {
